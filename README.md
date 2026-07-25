@@ -67,3 +67,4 @@ npm run dev     # inicia servidor en http://localhost:3000
 - Exportación e importación de Excel
 - Pestañas para alternar entre Diésel y Gasolina 90
 # futura_Dash
+# futura_Dash
