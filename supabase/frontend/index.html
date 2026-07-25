@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Diésel — Bolivia 2026</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#0b1120;--surface:#111827;--surface2:#1a2332;--border:#1e2d3d;--text:#e2e8f0;--text2:#94a3b8;--accent:#3b82f6;--a2:#8b5cf6;--a3:#10b981;--a4:#f59e0b;--a5:#ef4444;--a6:#06b6d4;--rad:12px}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;line-height:1.5;overflow-x:hidden}
+.cx{max-width:1500px;margin:0 auto;padding:24px}
+
+header{display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:16px;flex-wrap:wrap;gap:10px}
+header h1{font-size:1.35rem;font-weight:700}
+header h1 span{color:var(--accent)}
+nav{display:flex;gap:4px;background:var(--surface);padding:4px;border-radius:10px;border:1px solid var(--border)}
+nav button{border:none;background:transparent;color:var(--text2);border-radius:8px;cursor:pointer;font-size:.8rem;font-weight:600;transition:.2s;white-space:nowrap;padding:9px 24px}
+nav button:hover{color:var(--text)}
+nav button.active{background:var(--accent);color:#fff;box-shadow:0 2px 8px rgba(59,130,246,.3)}
+nav button.gas.active{background:var(--a4);color:#000;box-shadow:0 2px 8px rgba(245,158,11,.3)}
+
+.fbar{background:var(--surface);border:1px solid var(--border);border-radius:var(--rad);padding:14px 18px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.fg{display:flex;flex-direction:column;gap:3px}
+.fg label{font-size:.62rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text2)}
+.fg select{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:7px;font-size:.74rem;min-width:130px;cursor:pointer}
+.fg select:focus{outline:none;border-color:var(--accent)}
+.fg select[multiple]{max-height:90px;overflow-y:auto}
+.btn-sm{padding:6px 14px;background:var(--accent);color:#fff;border:none;border-radius:7px;font-size:.72rem;font-weight:500;cursor:pointer;align-self:flex-end;white-space:nowrap}
+.btn-sm:hover{opacity:.85}
+.btn-sm.danger{background:var(--a5)}
+
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:14px;min-height:0}
+.chip{display:inline-flex;align-items:center;gap:3px;padding:3px 9px;background:#1e3a5f;color:#93c5fd;border-radius:10px;font-size:.68rem;cursor:pointer}
+.chip::after{content:'×';font-size:.78rem;opacity:.7;margin-left:1px}
+
+.kgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:20px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--rad);padding:16px 14px;position:relative;overflow:hidden;transition:transform .15s}
+.kpi:hover{transform:translateY(-2px)}
+.kpi::before{content:'';position:absolute;top:0;left:0;width:4px;height:100%;border-radius:4px 0 0 4px}
+.kpi:nth-child(1)::before{background:var(--accent)}
+.kpi:nth-child(2)::before{background:var(--a2)}
+.kpi:nth-child(3)::before{background:var(--a3)}
+.kpi:nth-child(4)::before{background:var(--a4)}
+.kpi:nth-child(5)::before{background:var(--a5)}
+.kpi:nth-child(6)::before{background:var(--a6)}
+.kpi .lb{font-size:.63rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text2);margin-bottom:5px}
+.kpi .val{font-size:1.35rem;font-weight:700;letter-spacing:-.02em}
+.kpi .sub{font-size:.65rem;color:var(--text2);margin-top:2px}
+
+.g{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.g3{grid-column:span 3}
+.g4{grid-column:span 4}
+.g6{grid-column:span 6}
+.g12{grid-column:span 12}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--rad);padding:18px}
+.card h4{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text2);margin-bottom:14px;font-weight:600}
+.cw{position:relative;width:100%}
+.cw svg{width:100%;height:auto;display:block}
+
+.st{font-size:.9rem;font-weight:700;color:var(--text);margin:26px 0 12px;padding-bottom:7px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:7px}
+.st::before{content:'';display:inline-block;width:7px;height:7px;background:var(--accent);border-radius:50%}
+
+.loader{display:flex;align-items:center;justify-content:center;min-height:40vh;color:var(--text2)}
+.loader::before{content:'';display:inline-block;width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;margin-right:10px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.tooltip{position:absolute;padding:8px 12px;background:#1a2332;border:1px solid #1e2d3d;border-radius:8px;color:#e2e8f0;font-size:.72rem;pointer-events:none;opacity:0;transition:opacity .15s;z-index:99;max-width:240px;white-space:nowrap}
+.tooltip strong{color:#f59e0b}
+
+.axis text{fill:#94a3b8;font-size:9px}
+.axis path,.axis line{stroke:#1e2d3d}
+.axis .domain{stroke:#1e2d3d}
+.grid line{stroke:#1e2d3d;stroke-dasharray:2,4}
+.grid .domain{stroke:none}
+
+@media(max-width:1200px){.kgrid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:768px){.g3,.g4,.g6{grid-column:span 12}.kgrid{grid-template-columns:repeat(2,1fr)}header{flex-direction:column;align-items:flex-start}}
+</style>
+</head>
+<body>
+<div class="cx">
+<header>
+  <div>
+    <h1>Importaciones de <span>Combustible</span></h1>
+    <div style="font-size:.7rem;color:var(--text2);margin-top:2px">Bolivia 2026 &bull; NANDINA 27101921 / 27101220</div>
+  </div>
+  <nav>
+    <button class="active" data-tab="diesel">DIESEL</button>
+    <button class="gas" data-tab="gasolina">GASOLINA 90</button>
+  </nav>
+</header>
+
+<div class="loader" id="ld">Conectando al backend…</div>
+
+<div class="fbar" id="fbar"></div>
+<div class="chips" id="chips"></div>
+
+<div class="kgrid" id="kg"></div>
+
+<div class="card" style="margin-bottom:18px">
+  <h2 style="font-size:1.05rem;font-weight:700;text-align:center;margin-bottom:2px" id="main-title">IMPORTACIONES DE DIÉSEL ENERO - JUNIO 2026</h2>
+  <div style="font-size:.7rem;color:var(--text2);text-align:center;margin-bottom:16px" id="main-subtitle">Frecuencia de Operaciones de Importaciones / Enero a Junio 2026</div>
+  <div class="cw" style="min-height:420px" id="wrap-c0"></div>
+</div>
+
+<div class="card" style="margin-bottom:18px">
+  <h2 style="font-size:1.05rem;font-weight:700;text-align:center;margin-bottom:2px">Benchmarking de Precio Promedio ($/M³) por Importador</h2>
+  <div style="font-size:.7rem;color:var(--text2);text-align:center;margin-bottom:16px">Precio Unitario por Empresa vs Precio Marcador de Referencia</div>
+  <div class="cw" style="min-height:400px" id="wrap-c1"></div>
+</div>
+
+<div class="st">Análisis por Importador</div>
+<div class="g">
+  <div class="g12"><div class="card">
+    <h2 style="font-size:.95rem;font-weight:700;text-align:center;margin-bottom:4px">Volumen Total por Importador (M³)</h2>
+    <div style="font-size:.68rem;color:var(--text2);text-align:center;margin-bottom:14px" id="vol-subtitle">Mes en curso</div>
+    <div class="cw" id="wrap-c2"></div>
+  </div></div>
+</div>
+
+<div class="st">Logística</div>
+<div class="g">
+  <div class="g12"><div class="card">
+    <h2 style="font-size:.95rem;font-weight:700;text-align:center;margin-bottom:4px">Tarifa Flete Prom. por Tramo</h2>
+    <div style="font-size:.68rem;color:var(--text2);text-align:center;margin-bottom:14px">$/M³ por Ruta</div>
+    <div class="cw" id="wrap-c6"></div>
+  </div></div>
+</div>
+
+<div class="st">Cadena de Suministro</div>
+<div class="g">
+  <div class="g4"><div class="card">
+    <h2 style="font-size:.85rem;font-weight:700;text-align:center;margin-bottom:4px">Market Share por Proveedor</h2>
+    <div style="font-size:.65rem;color:var(--text2);text-align:center;margin-bottom:10px">Distribución de Volumen</div>
+    <div class="cw" id="wrap-c3"></div>
+  </div></div>
+  <div class="g4"><div class="card">
+    <h2 style="font-size:.85rem;font-weight:700;text-align:center;margin-bottom:4px">Volumen por Procedencia</h2>
+    <div style="font-size:.65rem;color:var(--text2);text-align:center;margin-bottom:10px">País de Origen</div>
+    <div class="cw" id="wrap-c4"></div>
+  </div></div>
+  <div class="g4"><div class="card">
+    <h2 style="font-size:.85rem;font-weight:700;text-align:center;margin-bottom:4px">U$S CIF por País de Origen</h2>
+    <div style="font-size:.65rem;color:var(--text2);text-align:center;margin-bottom:10px">Valor de Importación</div>
+    <div class="cw" id="wrap-c5"></div>
+  </div></div>
+</div>
+</div>
+
+<div id="d3-tooltip" class="tooltip"></div>
+
+<div style="margin-top:30px;background:var(--surface);border:1px solid var(--border);border-radius:var(--rad);padding:16px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+  <span style="font-size:.75rem;font-weight:600;color:var(--text2)">Datos</span>
+  <button class="btn-sm" onclick="exportarExcel()">⬇ Exportar Excel</button>
+  <input type="file" id="import-file" accept=".xlsx" style="color:var(--text2);font-size:.72rem">
+  <button class="btn-sm" onclick="importarExcel()">⬆ Importar Excel</button>
+  <span id="import-msg" style="font-size:.7rem;color:var(--a3)"></span>
+</div>
+
+<script>
+// ==================== SUPABASE CONFIG ====================
+const SUPABASE_URL = 'https://bnvygvpghokruvcjodpy.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJudnlndnBnaG9rcnV2Y2pvZHB5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ4NTY0MjEsImV4cCI6MjEwMDQzMjQyMX0.6E9DMVOFa9i443lRx1X9jyc1nMHDRT-p_1s72V9S1IU';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const S = { tab: 'diesel', filters: {}, filterOptions: {} };
+const $ = id => document.getElementById(id);
+function fmt(n,d){d=d||0;if(n==null)return'—';return Number(n).toLocaleString('es-BO',{minimumFractionDigits:d,maximumFractionDigits:d})}
+function fmt$(n){return'$ '+fmt(n,2)}
+function sl(s,m){m=m||28;if(!s)return'';s=String(s).trim();return s.length>m?s.slice(0,m)+'…':s}
+const C=['#3b82f6','#8b5cf6','#10b981','#f59e0b','#ef4444','#06b6d4','#ec4899','#84cc16','#f97316','#6366f1','#14b8a6','#e11d48','#a855f7','#0ea5e9','#d946ef'];
+
+// ==================== D3 HELPERS ====================
+const tip = d3.select('#d3-tooltip');
+
+function showTip(evt,html){
+  tip.html(html).style('opacity',1)
+    .style('left',(evt.pageX+12)+'px').style('top',(evt.pageY-28)+'px');
+}
+function hideTip(){tip.style('opacity',0)}
+
+function clearWrap(id){$('wrap-'+id).innerHTML='';}
+
+function svgEl(wrapId,w,h,margin){
+  clearWrap(wrapId);
+  let m = margin||{top:10,right:20,bottom:30,left:20};
+  let svg = d3.select('#wrap-'+wrapId).append('svg')
+    .attr('viewBox',`0 0 ${w} ${h}`).attr('preserveAspectRatio','xMidYMid meet');
+  let g = svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+  let iw = w-m.left-m.right, ih = h-m.top-m.bottom;
+  return {svg,g,w:iw,h:ih,m};
+}
+
+// ==================== D3 LINE CHART (single line, hierarchical X) ====================
+function d3Line(points, companies, wrapId){
+  // points = [{label: 'MONICA / ene', company: 'MONICA...', month: 'ene', value: 73, companyIdx: 0, monthIdx: 0}, ...]
+  // ordered: all months of company 0, then all months of company 1, etc.
+  if(!points.length) return;
+  let w=1000, h=420, m={top:10,right:30,bottom:100,left:50};
+  let {svg,g,w:iw,h:ih} = svgEl(wrapId,w,h,m);
+
+  let labels = points.map(p=>p.label);
+  let values = points.map(p=>p.value);
+  let maxVal = d3.max(values)||300;
+  let yMax = Math.ceil(maxVal/50)*50 + 50;
+
+  let x = d3.scalePoint().domain(labels).range([0,iw]).padding(0.5);
+  let y = d3.scaleLinear().domain([0,yMax]).range([ih,0]);
+
+  // Grid
+  g.append('g').attr('class','grid')
+    .call(d3.axisLeft(y).ticks(Math.ceil(yMax/50)).tickSize(-iw).tickFormat(''));
+
+  // Y axis
+  g.append('g').attr('class','axis').call(d3.axisLeft(y).ticks(Math.ceil(yMax/50)));
+
+  // Y label
+  g.append('text').attr('transform','rotate(-90)').attr('x',-ih/2).attr('y',-38)
+    .attr('fill','#94a3b8').style('font-size','10px').style('text-anchor','middle').text('Frecuencia');
+
+  // Single line
+  let line = d3.line()
+    .x((d,i)=>x(labels[i]))
+    .y(d=>y(d))
+    .curve(d3.curveLinear);
+
+  g.append('path').datum(values).attr('fill','none').attr('stroke','#38bdf8')
+    .attr('stroke-width',2.5).attr('d',line);
+
+  // Dots
+  g.selectAll('.mdot').data(points).join('circle')
+    .attr('cx',(d,i)=>x(labels[i]))
+    .attr('cy',d=>y(d.value))
+    .attr('r',3.5).attr('fill','#38bdf8')
+    .attr('stroke','#0b1120').attr('stroke-width',1.5)
+    .on('mouseover',function(evt,d){
+      d3.select(this).attr('r',6);
+      showTip(evt,`<strong>${d.company}</strong><br>${d.month}: ${fmt(d.value)} ops`);
+    })
+    .on('mouseout',function(){d3.select(this).attr('r',3.5);hideTip();});
+
+  // X axis — bottom level: months
+  let xAxisG = g.append('g').attr('class','axis').attr('transform',`translate(0,${ih})`);
+  xAxisG.selectAll('.tick').data(points).join('g')
+    .attr('class','tick').attr('transform',(d,i)=>`translate(${x(labels[i])},0)`)
+    .append('line').attr('y2',6).attr('stroke','#1e2d3d');
+
+  // X axis — month labels
+  let monthNames = {ene:'E',feb:'F',mar:'M',abr:'A',may:'M',jun:'J',jul:'J'};
+  xAxisG.selectAll('.mlabel').data(points).join('text')
+    .attr('class','mlabel')
+    .attr('x',(d,i)=>x(labels[i]))
+    .attr('y',14)
+    .attr('text-anchor','middle')
+    .attr('fill','#94a3b8').style('font-size','8px')
+    .text(d=>monthNames[d.month]||d.month);
+
+  // X axis — company labels (centered under each company block)
+  let coStart = {};
+  points.forEach(p=>{if(!(p.companyIdx in coStart))coStart[p.companyIdx]=p;});
+  let coEnd = {};
+  points.forEach(p=>{coEnd[p.companyIdx]=p;});
+
+  Object.keys(coStart).forEach(idx=>{
+    let s = coStart[idx], e = coEnd[idx];
+    let cxPos = (x(s.label)+x(e.label))/2;
+    xAxisG.append('text')
+      .attr('x',cxPos).attr('y',32)
+      .attr('text-anchor','middle')
+      .attr('fill','#e2e8f0').style('font-size','8px').style('font-weight','600')
+      .text(sl(s.company,18));
+
+    // Vertical separator between companies
+    if(parseInt(idx)<companies.length-1){
+      let sepX = x(e.label)+(x(e.label)-x(s.label))/2;
+      g.append('line')
+        .attr('x1',sepX).attr('x2',sepX)
+        .attr('y1',0).attr('y2',ih)
+        .attr('stroke','#1e2d3d').attr('stroke-width',1).attr('stroke-dasharray','3,4');
+    }
+  });
+}
+
+// ==================== D3 BENCHMARK COMPOUND LINE ====================
+function d3Benchmark(priceByCompany, precioMarcador, wrapId){
+  // priceByCompany: {company: avgPrice, ...}
+  // precioMarcador: reference line value (avg of all per-company averages)
+  let entries = Object.entries(priceByCompany).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]);
+  if(!entries.length) return;
+
+  let w=1000, h=380, m={top:10,right:50,bottom:100,left:60};
+  let {svg,g,w:iw,h:ih} = svgEl(wrapId,w,h,m);
+
+  let labels = entries.map(e=>sl(e[0],24));
+  let prices = entries.map(e=>e[1]);
+  let yMax = Math.ceil(d3.max(prices)/200)*200 + 200;
+
+  let x = d3.scalePoint().domain(labels).range([0,iw]).padding(0.5);
+  let y = d3.scaleLinear().domain([0,yMax]).range([ih,0]);
+
+  // Grid
+  g.append('g').attr('class','grid')
+    .call(d3.axisLeft(y).ticks(Math.ceil(yMax/200)).tickSize(-iw).tickFormat(''));
+
+  // Y axis
+  g.append('g').attr('class','axis').call(d3.axisLeft(y).ticks(Math.ceil(yMax/200)));
+
+  // Y label
+  g.append('text').attr('transform','rotate(-90)').attr('x',-ih/2).attr('y',-46)
+    .attr('fill','#94a3b8').style('font-size','10px').style('text-anchor','middle').text('USD / M³');
+
+  // X axis with wrapped labels
+  let xAxisG = g.append('g').attr('class','axis').attr('transform',`translate(0,${ih})`);
+  xAxisG.selectAll('.tick').data(labels).join('g')
+    .attr('class','tick').attr('transform',d=>`translate(${x(d)},0)`)
+    .append('line').attr('y2',6).attr('stroke','#1e2d3d');
+
+  xAxisG.selectAll('.xlabel').data(entries).join('text')
+    .attr('class','xlabel').attr('x',d=>x(sl(d[0],24)))
+    .attr('y',14).attr('text-anchor','middle')
+    .attr('fill','#e2e8f0').style('font-size','8px')
+    .each(function(d){
+      let txt = sl(d[0],30);
+      let words = txt.split(' ');
+      let el = d3.select(this);
+      if(words.length>3){
+        let mid = Math.ceil(words.length/2);
+        el.append('tspan').attr('x',x(sl(d[0],24))).attr('dy','0').text(words.slice(0,mid).join(' '));
+        el.append('tspan').attr('x',x(sl(d[0],24))).attr('dy','10').text(words.slice(mid).join(' '));
+      } else {
+        el.text(txt);
+      }
+    });
+
+  // Per-company price line
+  let line1 = d3.line()
+    .x((d,i)=>x(labels[i]))
+    .y(d=>y(d))
+    .curve(d3.curveLinear);
+
+  g.append('path').datum(prices).attr('fill','none')
+    .attr('stroke','#ef4444').attr('stroke-width',2.5).attr('d',line1);
+
+  // Dots
+  g.selectAll('.bdot').data(entries).join('circle')
+    .attr('cx',d=>x(sl(d[0],24)))
+    .attr('cy',d=>y(d[1]))
+    .attr('r',5).attr('fill','#ef4444')
+    .attr('stroke','#0b1120').attr('stroke-width',1.5)
+    .on('mouseover',function(evt,d){
+      d3.select(this).attr('r',8);
+      showTip(evt,`<strong>${sl(d[0],35)}</strong><br>Precio Promedio: $${fmt(d[1],2)}/M³`);
+    })
+    .on('mouseout',function(){d3.select(this).attr('r',5);hideTip();});
+
+  // Data labels
+  g.selectAll('.dlbl').data(entries).join('text')
+    .attr('class','dlbl')
+    .attr('x',d=>x(sl(d[0],24)))
+    .attr('y',d=>y(d[1])-10)
+    .attr('text-anchor','middle')
+    .attr('fill','#fca5a5').style('font-size','8px').style('font-weight','600')
+    .text(d=>fmt(d[1],0));
+
+  // Reference line
+  let refY = y(precioMarcador);
+  g.append('line').attr('x1',0).attr('x2',iw).attr('y1',refY).attr('y2',refY)
+    .attr('stroke','#3b82f6').attr('stroke-width',2.5).attr('stroke-dasharray','6,4');
+  g.append('text').attr('x',iw-4).attr('y',refY-8).attr('text-anchor','end')
+    .attr('fill','#60a5fa').style('font-size','9px').style('font-weight','600')
+    .text(`Promedio General: $${fmt(precioMarcador,0)}`);
+
+  // Legend
+  let legend=g.append('g').attr('transform',`translate(${iw/2},${ih+55})`);
+  let items=[
+    {color:'#ef4444',label:'Precio Promedio por Empresa',dot:true},
+    {color:'#3b82f6',label:'Promedio General de Referencia',dot:false},
+  ];
+  let lx=0;
+  items.forEach(it=>{
+    let lg=legend.append('g').attr('transform',`translate(${lx},0)`);
+    if(it.dot){
+      lg.append('line').attr('x1',0).attr('x2',16).attr('y1',0).attr('y2',0).attr('stroke',it.color).attr('stroke-width',2.5);
+      lg.append('circle').attr('cx',8).attr('cy',0).attr('r',3).attr('fill',it.color);
+    } else {
+      lg.append('line').attr('x1',0).attr('x2',20).attr('y1',0).attr('y2',0).attr('stroke',it.color).attr('stroke-width',2.5).attr('stroke-dasharray','4,3');
+    }
+    lg.append('text').attr('x',24).attr('y',4).text(it.label).attr('fill','#94a3b8').style('font-size','9px');
+    lx+=lg.node().getBBox().width+24;
+  });
+  legend.attr('transform',`translate(${(iw-lx)/2},${ih+55})`);
+}
+
+// ==================== D3 HORIZONTAL BAR ====================
+function d3HBar(obj,wrapId,unit){
+  let entries = Object.entries(obj).sort((a,b)=>a[1]-b[1]);
+  if(!entries.length) return;
+  let labels = entries.map(e=>sl(e[0],36));
+  let values = entries.map(e=>e[1]);
+  let maxVal = d3.max(values)||1;
+  let barH=20, gap=8, totalH=entries.length*(barH+gap)+30;
+  let m={top:5,right:60,bottom:5,left:160};
+  let w=700, h=Math.max(200,totalH);
+  let {svg,g,w:iw,h:ih} = svgEl(wrapId,w,h,m);
+
+  let x = d3.scaleLinear().domain([0,maxVal]).range([0,iw]);
+  let y = d3.scaleBand().domain(labels).range([0,entries.length*(barH+gap)]).padding(0.2);
+
+  g.append('g').attr('class','grid')
+    .call(d3.axisTop(x).ticks(5).tickSize(-(entries.length*(barH+gap))).tickFormat(''));
+
+  // Company labels on the LEFT
+  g.selectAll('.ylabel').data(entries).join('text')
+    .attr('class','ylabel')
+    .attr('x',-6).attr('y',d=>y(sl(d[0],36))+barH/2+4)
+    .attr('text-anchor','end')
+    .attr('fill','#e2e8f0').style('font-size','9px')
+    .text(d=>sl(d[0],26));
+
+  let bars = g.selectAll('rect').data(entries).join('rect')
+    .attr('x',0).attr('y',d=>y(sl(d[0],36)))
+    .attr('width',d=>x(d[1])).attr('height',barH)
+    .attr('rx',4).attr('ry',4)
+    .attr('fill',(d,i)=>(d._ci=i,C[i%C.length]+'cc'))
+    .attr('stroke',(d,i)=>C[i%C.length]).attr('stroke-width',1);
+
+  bars.on('mouseover',function(evt,d){
+    d3.select(this).attr('fill',C[d._ci%C.length]);
+    showTip(evt,`<strong>${sl(d[0],40)}</strong><br>${fmt(d[1],2)} ${unit||''}`);
+  }).on('mouseout',function(evt,d){
+    d3.select(this).attr('fill',C[d._ci%C.length]+'cc');
+    hideTip();
+  });
+
+  g.selectAll('.blabel').data(entries).join('text')
+    .attr('class','blabel').attr('x',d=>x(d[1])+4).attr('y',d=>y(sl(d[0],36))+barH/2+4)
+    .text(d=>fmt(d[1],0)).attr('fill','#e2e8f0').style('font-size','9px');
+
+  g.append('g').attr('class','axis').attr('transform',`translate(0,${entries.length*(barH+gap)})`)
+    .call(d3.axisBottom(x).ticks(5)).selectAll('text').attr('fill','#94a3b8');
+}
+
+// ==================== D3 DONUT ====================
+function d3Donut(obj,wrapId,unit){
+  let entries = Object.entries(obj).sort((a,b)=>b[1]-a[1]);
+  if(!entries.length) return;
+  let w=320, h=320, m={top:10,right:10,bottom:70,left:10};
+  let {svg,g,w:iw,h:ih} = svgEl(wrapId,w,h,m);
+  let radius = Math.min(iw,ih)/2 - 15;
+  let cx = iw/2, cy = ih/2;
+  let total = d3.sum(entries.map(e=>e[1]));
+
+  let pie = d3.pie().value(d=>d[1]).sort(null);
+  let arc = d3.arc().innerRadius(radius*0.52).outerRadius(radius);
+  let labelArc = d3.arc().innerRadius(radius*0.75).outerRadius(radius*0.75);
+  let arcs = pie(entries);
+
+  g.attr('transform',`translate(${cx},${cy})`);
+
+  // Slices
+  g.selectAll('path').data(arcs).join('path')
+    .attr('d',arc).attr('fill',(d,i)=>(d.data._ci=i,C[i%C.length]+'dd'))
+    .attr('stroke',(d,i)=>C[i%C.length]).attr('stroke-width',1.5)
+    .on('mouseover',function(evt,d){
+      d3.select(this).attr('fill',C[d.data._ci%C.length]).attr('transform','scale(1.05)');
+      let pct = (d.data[1]/total*100).toFixed(1);
+      showTip(evt,`<strong>${sl(d.data[0],30)}</strong><br>${fmt(d.data[1],0)} ${unit||''} (${pct}%)`);
+    }).on('mouseout',function(evt,d){
+      d3.select(this).attr('fill',C[d.data._ci%C.length]+'dd').attr('transform','scale(1)');
+      hideTip();
+    });
+
+  // Percentage labels on slices
+  g.selectAll('.pct-label').data(arcs).join('text')
+    .attr('class','pct-label')
+    .attr('transform',d=>`translate(${labelArc.centroid(d)})`)
+    .attr('text-anchor','middle')
+    .attr('fill','#e2e8f0').style('font-size','10px').style('font-weight','700')
+    .text(d=>{
+      let pct = (d.data[1]/total*100);
+      return pct >= 5 ? pct.toFixed(1)+'%' : '';
+    });
+
+  // Total in center
+  g.append('text').attr('text-anchor','middle').attr('dy','-0.3em')
+    .attr('fill','#e2e8f0').style('font-size','13px').style('font-weight','700')
+    .text(fmt(total,0));
+  g.append('text').attr('text-anchor','middle').attr('dy','1em')
+    .attr('fill','#94a3b8').style('font-size','8px')
+    .text(unit||'Total');
+
+  // Legend with percentages
+  let legend = g.append('g').attr('transform',`translate(${-iw/2+5},${cy+radius+18})`);
+  let ly=0;
+  entries.forEach(([k,v],i)=>{
+    let pct = (v/total*100).toFixed(1);
+    let lg = legend.append('g').attr('transform',`translate(0,${ly})`);
+    lg.append('rect').attr('width',8).attr('height',8).attr('rx',2).attr('fill',C[i%C.length]);
+    lg.append('text').attr('x',12).attr('y',8)
+      .text(sl(k,16)+' ('+pct+'%)').attr('fill','#94a3b8').style('font-size','7.5px');
+    ly += 13;
+  });
+  // Move legend to center
+  legend.attr('transform',`translate(${-iw/2+5},${cy+radius+18})`);
+}
+
+// ==================== KPI ====================
+function kpir(items){
+  $('kg').innerHTML=items.map(i=>`<div class="kpi"><div class="lb">${i[0]}</div><div class="val">${i[1]}</div><div class="sub">${i[2]}</div></div>`).join('');
+}
+
+// ==================== API (Supabase RPC) ====================
+function buildParams(){
+  let p = {};
+  Object.entries(S.filters).forEach(([k,v]) => { if(v) p[k] = v; });
+  p._producto = S.tab === 'diesel' ? 'DIESEL' : 'GASOLINA 90';
+  return p;
+}
+
+async function apiFetch(fnName, params){
+  let mesMap = {Enero:'1',Febrero:'2',Marzo:'3',Abril:'4',Mayo:'5',Junio:'6',Julio:'7'};
+  let p = {};
+  if(params._producto) p._producto = params._producto;
+  if(params.mes) p._mes = params.mes.map(m => mesMap[m]||m).join(',');
+  if(params.empresa) p._empresa = params.empresa.join(',');
+  if(params.procedencia) p._procedencia = params.procedencia.join(',');
+  if(params.proveedor) p._proveedor = params.proveedor.join(',');
+  if(params.aduana) p._aduana = params.aduana.join(',');
+  let { data, error } = await sb.rpc(fnName, p);
+  if(error) throw new Error(error.message);
+  return data;
+}
+
+// ==================== FILTER UI ====================
+function buildFilterBar(){
+  let fo = S.filterOptions;
+  let html = '';
+  ['mes','empresa','proveedor','procedencia','aduana'].forEach(k => {
+    let opts = fo[k] || [];
+    let label = k==='mes'?'Mes':k==='empresa'?'Importador':k.charAt(0).toUpperCase()+k.slice(1);
+    html += `<div class="fg"><label>${label}</label><select multiple id="flt-${k}">${opts.filter(v=>v!=null).map(v=>`<option value="${String(v).replace(/"/g,'&quot;')}">${sl(v,22)}</option>`).join('')}</select></div>`;
+  });
+  html += `<button class="btn-sm danger" onclick="rst()">Limpiar</button>`;
+  $('fbar').innerHTML = html;
+  ['mes','empresa','proveedor','procedencia','aduana'].forEach(k => {
+    $('flt-'+k).addEventListener('change', function(){
+      let vs = [...this.selectedOptions].map(o=>o.value);
+      S.filters[k] = vs.length?vs:null;
+      if(!vs.length) delete S.filters[k];
+      loadData();
+    });
+  });
+}
+
+function rst(){S.filters={};document.querySelectorAll('#fbar select').forEach(s=>s.selectedIndex=-1);loadData();}
+
+function renderChips(){
+  let html=''; window._chipData = {};
+  Object.entries(S.filters||{}).forEach(([fk,vs])=>{
+    if(!vs) return;
+    vs.forEach((v,i)=>{html+=`<span class="chip" data-fk="${fk}" data-idx="${i}" onclick="rmChip(this)">${sl(v,18)}</span>`;window._chipData[fk+'_'+i]=v;});
+  });
+  $('chips').innerHTML=html;
+}
+
+function rmChip(el){
+  let fk=el.dataset.fk, idx=el.dataset.idx, v=window._chipData[fk+'_'+idx];
+  let sel=$('flt-'+fk);
+  if(sel){[...sel.options].forEach(o=>{if(o.value===v)o.selected=false});
+    let vs=[...sel.selectedOptions].map(o=>o.value);
+    S.filters[fk]=vs.length?vs:null;if(!vs.length)delete S.filters[fk];
+  }
+  loadData();
+}
+
+// ==================== LOAD & RENDER ====================
+async function loadFilters(){
+  let { data, error } = await sb.rpc('get_graco_filters');
+  if(error) throw new Error(error.message);
+  let d = data;
+  delete d.producto;
+  S.filterOptions = d;
+  buildFilterBar();
+}
+
+async function loadData(){
+  renderChips();
+  let params = buildParams();
+  let [g, f] = await Promise.all([
+    apiFetch('get_graco_data', params),
+    apiFetch('get_futura_data', params),
+  ]);
+
+  // Volume chart: get current month data (use selected month or default to June)
+  let volMonth = S.filters.mes && S.filters.mes.length ? S.filters.mes[S.filters.mes.length-1] : 'Junio';
+  let volMonthKey = {Enero:'ene',Febrero:'feb',Marzo:'mar',Abril:'abr',Mayo:'may',Junio:'jun',Julio:'jul'}[volMonth]||'jun';
+  let volParams = {...params};
+  volParams.mes = [volMonth];
+  let gVol = await apiFetch('get_graco_data', volParams);
+  $('vol-subtitle').textContent = `Volumen del mes de ${volMonth} 2026`;
+
+  let gk = g.kpis, fk = f.kpis;
+  kpir([
+    ['Precio Marcador', fmt$(gk.precio_marcador), '$/M³'],
+    ['Precio Promedio', fmt$(gk.precio_pond), '$/M³'],
+    ['Total U$S CIF', fmt(fk.total_cif, 0), 'Dólares'],
+    ['Volumen Total', fmt(gk.volumen_total, 2), 'M³'],
+    ['Nº Operaciones', fmt(gk.num_operaciones), 'Despachos'],
+    ['Importadores', fmt(gk.importadores_activos), 'Empresas'],
+  ]);
+
+  // c0: Main line chart — single continuous line, hierarchical X
+  let monthly = f.monthly_ops||{};
+  let M=['ene','feb','mar','abr','may','jun','jul'];
+  let Mcap={ene:'Ene',feb:'Feb',mar:'Mar',abr:'Abr',may:'May',jun:'Jun',jul:'Jul'};
+  // Map filter month names to API keys
+  let filterToKey = {Enero:'ene',Febrero:'feb',Marzo:'mar',Abril:'abr',Mayo:'may',Junio:'jun',Julio:'jul'};
+
+  // Determine which months to show (from filters or all)
+  let selectedMonths = M;
+  if(S.filters.mes && S.filters.mes.length>0 && S.filters.mes.length<7){
+    selectedMonths = S.filters.mes.map(m=>filterToKey[m]||m).filter(Boolean);
+    if(!selectedMonths.length) selectedMonths = M;
+  }
+
+  // Dynamic title
+  let monthNames = selectedMonths.map(m=>Mcap[m]||m);
+  let monthRange = selectedMonths.length===6 ? 'ENERO - JUNIO' : monthNames.join(' - ').toUpperCase();
+  let productName = S.tab==='diesel'?'DIÉSEL':'GASOLINA';
+  $('main-title').textContent = `IMPORTACIONES DE ${productName} ${monthRange} 2026`;
+  $('main-subtitle').textContent = `Frecuencia de Operaciones de Importaciones de ${productName} / ${monthNames.join(' a ')} 2026`;
+
+  // Top companies by total ops across selected months
+  let topCos = Object.entries(monthly)
+    .sort((a,b)=>{
+      let sa = selectedMonths.reduce((s,m)=>s+(a[1][m]||0),0);
+      let sb = selectedMonths.reduce((s,m)=>s+(b[1][m]||0),0);
+      return sb-sa;
+    }).slice(0,7);
+
+  // Build flat array of points: company0/jan, company0/feb, ..., company1/jan, ...
+  let points = [];
+  topCos.forEach(([coName,mm],ci)=>{
+    selectedMonths.forEach((m,mi)=>{
+      points.push({
+        label: sl(coName,14)+' / '+m,
+        company: coName,
+        month: Mcap[m],
+        monthKey: m,
+        value: mm[m]||0,
+        companyIdx: ci,
+        monthIdx: mi
+      });
+    });
+  });
+
+  d3Line(points, topCos.map(c=>c[0]), 'c0');
+
+  // c1: Benchmarking — one point per company, avg of all operations with data
+  let priceData = g.precio_empresa||{};
+  let refMarcador = parseFloat(gk.precio_marcador)||1120;
+  d3Benchmark(priceData, refMarcador, 'c1');
+  // c2: Volume bar (current month)
+  d3HBar(gVol.vol_empresa||{},'c2','M³');
+  d3Donut(g.share_proveedor||{},'c3','M³');
+  d3Donut(g.vol_procedencia||{},'c4','M³');
+  d3Donut(f.cif_pais||{},'c5','U$S');
+  d3HBar(g.flete_tramo||{},'c6','$/M³');
+}
+
+// ==================== TABS ====================
+document.querySelectorAll('nav button').forEach(btn=>{
+  btn.addEventListener('click', function(){
+    S.tab = this.dataset.tab;
+    document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+    this.classList.add('active');
+    loadData();
+  });
+});
+
+// ==================== IMPORT / EXPORT ====================
+async function exportarExcel(){
+  let msg = $('import-msg');
+  msg.textContent = 'Generando Excel...';
+  msg.style.color = '#94a3b8';
+  try {
+    let { data, error } = await sb.rpc('export_excel_data');
+    if(error) throw new Error(error.message);
+
+    let wb = XLSX.utils.book_new();
+    let sheets = ['clientes','proveedores','productos','aduanas','paises','incoterms','transportes','detalles'];
+    sheets.forEach(name => {
+      let arr = data[name] || [];
+      let ws = XLSX.utils.json_to_sheet(arr);
+      XLSX.utils.book_append_sheet(wb, ws, name);
+    });
+
+    XLSX.writeFile(wb, 'combustibles_export.xlsx');
+    msg.textContent = '✓ Excel descargado';
+    msg.style.color = 'var(--a3)';
+  } catch(e) {
+    msg.textContent = 'Error: ' + e.message;
+    msg.style.color = 'var(--a5)';
+  }
+}
+
+async function importarExcel(){
+  let file = $('import-file').files[0];
+  if(!file) { $('import-msg').textContent = 'Seleccioná un archivo'; return; }
+  let msg = $('import-msg');
+  msg.textContent = 'Procesando...';
+  msg.style.color = '#94a3b8';
+
+  try {
+    let buf = await file.arrayBuffer();
+    let wb = XLSX.read(buf, { type: 'array' });
+    let payload = {};
+    let sheets = ['clientes','proveedores','productos','aduanas','paises','incoterms','transportes','detalles'];
+
+    sheets.forEach(name => {
+      let found = wb.SheetNames.find(n => n.toLowerCase().trim() === name);
+      if(found) {
+        let json = XLSX.utils.sheet_to_json(wb.Sheets[found], { defval: '' });
+        payload[name] = json;
+      }
+    });
+
+    let { data, error } = await sb.rpc('import_excel_data', { payload });
+    if(error) throw new Error(error.message);
+
+    let r = data;
+    msg.textContent = `✓ Catálogos: ${r.catalogos.insertados} nuevos, ${r.catalogos.actualizados} act. | Detalles: ${r.detalles.insertados} nuevos, ${r.detalles.actualizados} act., ${r.detalles.errores} err.`;
+    msg.style.color = 'var(--a3)';
+    loadData();
+  } catch(e) {
+    msg.textContent = 'Error: ' + e.message;
+    msg.style.color = 'var(--a5)';
+  }
+}
+
+// ==================== INIT ====================
+async function init(){
+  try {
+    await loadFilters();
+    $('ld').style.display='none';
+    await loadData();
+  } catch(e){
+    $('ld').textContent='Error: '+e.message+' — ¿Está corriendo el backend?';
+    console.error(e);
+  }
+}
+init();
+</script>
+</body>
+</html>
